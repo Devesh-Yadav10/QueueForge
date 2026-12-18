@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Using QueueForge</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div><b>QueueForge</b><a href="/">← Back to queue</a></div>
+    </header>
+    <main class="guide">
+      <small>FIELD GUIDE</small>
+      <h1>Follow a job from start to finish</h1>
+      <p>
+        Start with a task that fails once. You’ll see how a worker picks it up,
+        what a retry changes and where to look if it never finishes.
+      </p>
+      <nav>
+        <a href="#first">First job</a><a href="#queue">Dashboard</a
+        ><a href="#retry">Failures</a><a href="#schedule">Schedules</a
+        ><a href="#api">API</a><a href="#debug">Troubleshooting</a>
+      </nav>
+      <section id="first">
+        <h2>01 &nbsp; Run your first job</h2>
+        <ol>
+          <li>
+            Open the <a href="/">queue</a> and check that at least one worker is
+            active.
+          </li>
+          <li>
+            Choose <strong>New job</strong>, then
+            <strong>Fail once, then succeed</strong>. Enter “hello” as the
+            input. Set max attempts to 2 and leave the delay at zero.
+          </li>
+          <li>
+            Select <strong>Queue job</strong>. Within a few seconds the row
+            should show <strong>Succeeded</strong>, <strong>2 / 2</strong> and
+            the result “hello”. The dashboard refreshes every 1.5 seconds, so
+            the first attempt may pass between updates.
+          </li>
+        </ol>
+        <p>
+          For a longer running task, choose <strong>Wait 10 seconds</strong>.
+          Try <strong>Count words</strong> or
+          <strong>Convert to uppercase</strong> to see how workers transform
+          input. Use sample text only. The API stores inputs and results.
+        </p>
+      </section>
+      <section id="queue">
+        <h2>02 &nbsp; Read the dashboard</h2>
+        <p>
+          The four totals cover all jobs. Select a card to filter the latest 100
+          matching rows. Select it again to clear the filter. The worker column
+          shows the last worker to claim the job.
+        </p>
+        <dl>
+          <dt>Waiting</dt>
+          <dd>
+            The job is queued, delayed or waiting to retry. Check the due time.
+          </dd>
+          <dt>Running</dt>
+          <dd>
+            A worker holds the job. Each worker processes one job at a time.
+          </dd>
+          <dt>Succeeded</dt>
+          <dd>
+            The worker saved its result. The table previews the first 100
+            characters.
+          </dd>
+          <dt>Dead letters</dt>
+          <dd>
+            The job ran out of attempts. Check its last error before retrying.
+          </dd>
+        </dl>
+        <p>
+          Set priority from 0 to 9. A 9 goes first among ready jobs. It won’t
+          interrupt running work or skip a delay. One-time jobs can wait up to
+          86,400 seconds.
+        </p>
+      </section>
+      <section id="retry">
+        <h2>03 &nbsp; See what happens after a failure</h2>
+        <p>
+          Choose <strong>Always fail</strong> and set max attempts to 3. The
+          first run counts as an attempt. The worker waits one second before the
+          second attempt and two seconds before the third. Each later delay
+          doubles, up to eight attempts in total.
+        </p>
+        <p>
+          Open <strong>Dead letters</strong> and click <strong>Retry</strong>.
+          This resets the attempt count on the same job. “Always fail” will fail
+          again by design.
+        </p>
+        <p>
+          A worker checks in every three seconds. If its 15-second lease
+          expires, another worker can retry the job when attempts remain. A late
+          result from the previous worker is discarded.
+        </p>
+      </section>
+      <section id="schedule">
+        <h2>04 &nbsp; Set up recurring work</h2>
+        <p>
+          Choose <strong>New job → Repeat on a schedule</strong>. Use six fields
+          in UTC, starting with seconds.
+        </p>
+        <pre>
+second  minute  hour  day  month  weekday
+0       */5     *     *    *      *       every five minutes
+0       30      9     *    *      MON-FRI weekdays at 09:30 UTC</pre>
+        <p>
+          For a quick demo, enter <code>*/15 * * * * *</code> to create one job
+          every 15 seconds. The next run appears in your browser’s local time.
+          Use <strong>Stop schedule</strong> when you’re done. Jobs already
+          created keep running. After downtime, each overdue schedule runs once.
+        </p>
+      </section>
+      <section id="api">
+        <h2>05 &nbsp; Submit a job from a terminal</h2>
+        <p>With Docker Compose running, try this in Bash.</p>
+        <pre>
+curl http://localhost:8080/api/jobs \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: example-1' \
+  -d '{"kind":"WORD_COUNT","input":"a small test","maxAttempts":2}'</pre>
+        <p>
+          Run it twice. Both responses should contain the same ID. Use a fresh
+          key for a new job. Reusing a key with different input returns HTTP
+          409.
+        </p>
+        <pre>curl http://localhost:8080/api/jobs/YOUR_JOB_ID</pre>
+        <p>
+          Replace YOUR_JOB_ID with the returned ID. The result should be 3. Find
+          all endpoints in the
+          <a href="https://github.com/Devesh-Yadav10/QueueForge#api"
+            >API reference</a
+          >.
+        </p>
+      </section>
+      <section id="debug">
+        <h2>06 &nbsp; Troubleshoot a stalled queue</h2>
+        <p>
+          <strong>No workers?</strong> Run <code>docker compose ps</code> and
+          <code>docker compose logs --tail 50 worker</code>. Start workers with
+          <code>docker compose up -d --scale worker=2</code>.
+        </p>
+        <p>
+          <strong>Disconnected?</strong> Check
+          <a href="/actuator/health">API health</a> and the PostgreSQL logs. The
+          dashboard retries automatically. If Redis stops, workers still check
+          PostgreSQL periodically.
+        </p>
+        <p>
+          <strong>Looking for metrics?</strong> Run
+          <code>docker compose --profile monitoring up -d</code>. Open Grafana
+          on port 3000, choose Explore and select QueueForge. Try
+          <code>sum by (outcome) (queueforge_attempts_total)</code> after
+          completing a job.
+        </p>
+        <a href="/">Return to the queue →</a>
+      </section>
+    </main>
+  </body>
+</html>

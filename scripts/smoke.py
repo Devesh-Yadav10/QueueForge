@@ -30,12 +30,14 @@ def wait_for(check):
 def ready():
     try:
         return bool(call("/api/overview")["workers"])
-    except (URLError, TimeoutError):
+    except (URLError, TimeoutError, ConnectionError):
         return False
 
 
 wait_for(ready)
 assert b"QueueForge" in urlopen(base + "/").read()
+assert b"guide.html" in urlopen(base + "/").read()
+assert b"Follow a job" in urlopen(base + "/guide.html").read()
 key = str(uuid.uuid4())
 task = dict(kind="FLAKY", input="hello", priority=5, maxAttempts=2)
 job = call("/api/jobs", task, key)

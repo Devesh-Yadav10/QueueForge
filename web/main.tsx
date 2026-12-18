@@ -143,6 +143,7 @@ function Console() {
           <b>
             <Layers /> QueueForge
           </b>
+          <a href="/guide.html">Guide</a>
           <span className="live">
             {offline ? "Disconnected" : data ? "Live" : "Connecting"}
           </span>
@@ -182,7 +183,8 @@ function Console() {
           ))}
         </div>
         <div className="workers">
-          <Cpu /> {data?.workers.length ?? 0} active workers
+          <Cpu /> {data?.workers.length ?? 0} active{" "}
+          {data?.workers.length === 1 ? "worker" : "workers"}
           {data?.workers.map((w) => (
             <code key={w.name}>{w.name.slice(0, 8)}</code>
           ))}

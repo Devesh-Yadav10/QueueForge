@@ -311,3 +311,78 @@ select {
     padding: 12px;
   }
 }
+
+header a {
+  margin-left: auto;
+  color: white;
+  text-decoration: none;
+  border: 1px solid #71819b;
+  border-radius: 7px;
+  padding: 5px 12px;
+}
+header a:hover {
+  background: #2b405e;
+}
+.guide {
+  max-width: 800px;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.guide nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 24px 0;
+}
+.guide a {
+  color: #3845b5;
+  text-underline-offset: 3px;
+}
+.guide section {
+  padding: clamp(16px, 4vw, 32px);
+  scroll-margin-top: 18px;
+}
+.guide section h2 {
+  padding: 0;
+  font-size: 22px;
+}
+.guide strong {
+  font-size: inherit;
+  letter-spacing: normal;
+}
+.guide li {
+  margin-bottom: 10px;
+}
+.guide dt {
+  font-weight: 700;
+}
+.guide dd {
+  margin: 0 0 10px;
+}
+.guide pre {
+  background: #142037;
+  color: #dbeafa;
+  padding: 16px;
+  border-radius: 10px;
+  overflow: auto;
+  font-size: 14px;
+}
+.guide code {
+  display: inline;
+  background: #edf0fb;
+  padding: 2px 4px;
+  color: #333e70;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+@media (max-width: 440px) {
+  header b {
+    font-size: 16px;
+  }
+  header > div {
+    gap: 4px;
+  }
+  header a {
+    padding: 4px 8px;
+  }
+}
