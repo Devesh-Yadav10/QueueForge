@@ -1,0 +1,53 @@
+x-runtime: &runtime
+  build: .
+  image: queueforge:local
+  stop_grace_period: 40s
+  environment: &env
+    DB_URL: jdbc:postgresql://db:5432/queueforge
+    REDIS_HOST: redis
+    BIND_ADDRESS: 0.0.0.0
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: queueforge
+      POSTGRES_PASSWORD: queueforge
+    volumes:
+      - jobs:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U queueforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:7-alpine
+  api:
+    <<: *runtime
+    environment:
+      <<: *env
+      WORKER: "false"
+    ports: ["127.0.0.1:8080:8080"]
+  worker:
+    <<: *runtime
+    deploy:
+      replicas: 2
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:12.1.1
+    profiles: [monitoring]
+    volumes:
+      - ./monitoring/datasource.yml:/etc/grafana/provisioning/datasources/queue.yml:ro
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  jobs:
