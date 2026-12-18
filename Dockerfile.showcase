@@ -1,0 +1,25 @@
+FROM node:24-alpine AS console
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ .
+RUN npm run build
+
+FROM maven:3.9-eclipse-temurin-21 AS build
+WORKDIR /build
+COPY pom.xml .
+COPY src/ src/
+COPY --from=console /web/dist web/dist/
+RUN mvn -B -ntp clean package -DskipTests
+
+FROM eclipse-temurin:21-jre-jammy AS java
+FROM debian:bookworm-slim
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-15 redis-server openssl ca-certificates libstdc++6 zlib1g && rm -rf /var/lib/apt/lists/*
+COPY --from=java /opt/java/openjdk /opt/java/openjdk
+ENV PATH="/opt/java/openjdk/bin:$PATH"
+WORKDIR /app
+COPY --from=build /build/target/queueforge-1.0.0.jar app.jar
+COPY deploy/start.sh /app/start.sh
+USER postgres
+EXPOSE 8080
+ENTRYPOINT ["sh","/app/start.sh"]

@@ -29,6 +29,7 @@ type Job = {
   due: string;
 };
 type Overview = {
+  showcase: boolean;
   counts: { state: string; total: number }[];
   workers: { name: string }[];
   jobs: Job[];
@@ -64,11 +65,13 @@ async function request(
   });
   if (!response.ok)
     throw Error(
-      response.status === 400
-        ? "Check your input and cron expression."
-        : response.status === 409
-          ? "That job changed. Refresh and try again."
-          : "Service unavailable.",
+      response.status === 429
+        ? "This shared queue is busy. Try again in a minute."
+        : response.status === 400
+          ? "Check your input and cron expression."
+          : response.status === 409
+            ? "That job changed. Refresh and try again."
+            : "Service unavailable.",
     );
   return response;
 }
@@ -157,6 +160,7 @@ function Console() {
           </div>
           <button
             className="primary"
+            disabled={!data}
             onClick={() => {
               setError("");
               key.current = crypto.randomUUID();
@@ -166,6 +170,38 @@ function Console() {
             <Plus /> New job
           </button>
         </div>
+        {data?.showcase && (
+          <section className="sample">
+            <b>Live shared queue</b>
+            <p>
+              Try a real Spring Boot job. It will fail once, retry and return
+              its result on the second attempt. Everyone sees the same sample
+              jobs. History resets after 30 minutes or a server restart.
+            </p>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                act(async () => {
+                  await request(
+                    "jobs",
+                    "POST",
+                    {
+                      kind: "FLAKY",
+                      input: "Hello from QueueForge",
+                      maxAttempts: 2,
+                      priority: 5,
+                    },
+                    crypto.randomUUID(),
+                  );
+                  setFilter("ALL");
+                })
+              }
+            >
+              Run sample job
+            </button>
+          </section>
+        )}
         <div className="stats">
           {stages.map(([state, label, Icon]) => (
             <button
@@ -341,6 +377,7 @@ function Console() {
             Input
             <textarea
               name="input"
+              readOnly={data?.showcase}
               required
               maxLength={4096}
               defaultValue="Hello from QueueForge"
@@ -365,19 +402,21 @@ function Console() {
                 type="number"
                 required
                 min={1}
-                max={8}
+                max={data?.showcase ? 3 : 8}
                 defaultValue={3}
               />
             </label>
           </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={repeat}
-              onChange={(e) => setRepeat(e.target.checked)}
-            />{" "}
-            Repeat on a schedule
-          </label>
+          {!data?.showcase && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={repeat}
+                onChange={(e) => setRepeat(e.target.checked)}
+              />{" "}
+              Repeat on a schedule
+            </label>
+          )}
           {repeat ? (
             <label>
               Cron in UTC (seconds first)
@@ -390,7 +429,7 @@ function Console() {
                 name="delay"
                 type="number"
                 min={0}
-                max={86400}
+                max={data?.showcase ? 30 : 86400}
                 required
                 defaultValue={0}
               />

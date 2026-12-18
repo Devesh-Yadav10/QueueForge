@@ -11,6 +11,27 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api")
 class Api {
+  @org.springframework.beans.factory.annotation.Value("${queue.showcase:false}")
+  private boolean showcase;
+
+  private long window;
+  private int submissions;
+
+  private synchronized void checkLimit() {
+    if (!showcase) return;
+    long minute = System.currentTimeMillis() / 60000;
+    if (window != minute) {
+      window = minute;
+      submissions = 0;
+    }
+    if (++submissions > 18) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+  }
+
+  @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 60000)
+  void expireExamples() {
+    if (showcase) db.update("DELETE FROM jobs WHERE finished_at < now() - interval '30 minutes'");
+  }
+
   private final JobStore store;
   private final Signals signals;
   private final JdbcTemplate db;
@@ -26,6 +47,11 @@ class Api {
       @Valid @RequestBody Task task, @RequestHeader("Idempotency-Key") String key) {
     if (!key.matches("[a-zA-Z0-9_.:-]{1,90}"))
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    if (showcase
+        && (!task.input().equals("Hello from QueueForge")
+            || task.maxAttempts() > 3
+            || task.delaySeconds() > 30)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    checkLimit();
     UUID id = store.submit(task, "api/" + key);
     signals.notifyWorkers(id);
     return Map.of("id", id);
@@ -33,6 +59,7 @@ class Api {
 
   @GetMapping("/jobs/{id}")
   Map<String, Object> details(@PathVariable UUID id) {
+    if (showcase) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     return db.queryForList("SELECT * FROM jobs WHERE id=?", id).stream()
         .findFirst()
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -40,6 +67,7 @@ class Api {
 
   @PostMapping("/jobs/{id}/retry")
   void retry(@PathVariable UUID id) {
+    checkLimit();
     if (db.update(
             """
 UPDATE jobs SET state='WAITING', attempts=0, owner=NULL, error=NULL, due=now(), finished_at=NULL
@@ -54,17 +82,20 @@ WHERE state='DEAD' AND id=?
 
   @PostMapping("/schedules")
   Map<String, UUID> schedule(@Valid @RequestBody Schedule schedule) {
+    if (showcase) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     return Map.of("id", store.schedule(schedule.cron(), schedule.task()));
   }
 
   @DeleteMapping("/schedules/{id}")
   void remove(@PathVariable UUID id) {
+    if (showcase) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     db.update("DELETE FROM schedules WHERE id=?", id);
   }
 
   @GetMapping("/overview")
   Map<String, Object> overview(@RequestParam(defaultValue = "ALL") String state) {
     return Map.of(
+        "showcase", showcase,
         "counts", db.queryForList("SELECT state, count(*) AS total FROM jobs GROUP BY state"),
         "workers", db.queryForList("SELECT * FROM workers WHERE seen>now()-interval '15 seconds'"),
         "schedules", db.queryForList("SELECT * FROM schedules ORDER BY due LIMIT 100"),

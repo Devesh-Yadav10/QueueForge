@@ -28,3 +28,13 @@ jobs:
         run: docker compose logs --tail 60
       - if: always()
         run: docker compose down
+  showcase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Dockerfile.showcase -t queueforge-showcase .
+      - run: docker run --memory=512m --name showcase -d -p 127.0.0.1:4819:8080 queueforge-showcase
+      - run: python3 scripts/check_showcase.py
+      - if: failure()
+        run: docker logs showcase

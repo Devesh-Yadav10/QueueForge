@@ -386,3 +386,14 @@ header a:hover {
     padding: 4px 8px;
   }
 }
+
+.sample {
+  padding: 20px;
+  margin: 16px 0;
+  background: #eef0ff;
+  border-color: #c6c9fe;
+}
+.sample p {
+  max-width: 700px;
+  margin: 6px 0 12px;
+}
