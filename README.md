@@ -6,6 +6,16 @@ What happens if a worker crashes halfway through a job? QueueForge lets you try 
 
 The project uses Java 21, Spring Boot, PostgreSQL, Redis Streams and a React dashboard written in TypeScript.
 
+## Contribute
+
+QueueForge is MIT-licensed and welcomes first-time and experienced contributors interested in backend reliability, Java, PostgreSQL, Redis and React.
+
+- [Good first issues](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22) — start with a focused improvement.
+- [All open issues](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20state%3Aopen) — find more substantial tasks or report a reproducible problem.
+- [Contribution guide](CONTRIBUTING.md) — setup, verification and review expectations.
+
+You can contribute tests, accessibility improvements, documentation, or backend fixes. Please comment on an issue before starting so we can avoid duplicate work. Real-world feedback on queue failure scenarios is welcome, even without a pull request.
+
 ## Architecture
 
 ```mermaid
