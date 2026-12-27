@@ -12,6 +12,7 @@ import {
   RotateCcw,
   CalendarClock,
   Inbox,
+  Copy,
 } from "lucide-react";
 import "./style.css";
 
@@ -84,6 +85,9 @@ function Console() {
   const [busy, setBusy] = useState(false);
   const [repeat, setRepeat] = useState(false);
   const [revision, refresh] = useState(0);
+  const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
+  const [copyErrorJobId, setCopyErrorJobId] = useState<string | null>(null);
+
   const modal = useRef<HTMLDialogElement>(null);
   const key = useRef("");
   useEffect(() => {
@@ -121,6 +125,17 @@ function Console() {
       setBusy(false);
     }
   }
+  async function copyJobId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedJobId(id);
+      setCopyErrorJobId(null);
+    } catch {
+      setCopyErrorJobId(id);
+      setCopiedJobId(null);
+    }
+  }
+
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fields = new FormData(e.currentTarget);
@@ -288,7 +303,24 @@ function Console() {
                   <tr key={j.id}>
                     <td>
                       {kinds[j.kind]}
-                      <code title={j.id}>{j.id.slice(0, 8)}</code>
+                      <div className="job-id">
+                        <code title={j.id}>{j.id.slice(0, 8)}</code>
+                        <button
+                          type="button"
+                          className="copy-id"
+                          aria-label="Copy full job ID"
+                          title="Copy full job ID"
+                          onClick={() => copyJobId(j.id)}
+                        >
+                          <Copy />
+                        </button>
+                        {copiedJobId === j.id && (
+                          <span role="status">Copied!</span>
+                        )}
+                        {copyErrorJobId === j.id && (
+                          <span role="alert">Copy failed</span>
+                        )}
+                      </div>
                     </td>
                     <td>
                       <span className={"badge " + j.state}>
