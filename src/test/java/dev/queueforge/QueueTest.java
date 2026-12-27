@@ -1,6 +1,8 @@
 package dev.queueforge;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.*;
 import java.util.concurrent.*;
@@ -9,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -30,6 +33,7 @@ class QueueTest {
     props.add("spring.datasource.password", postgres::getPassword);
   }
 
+  @Autowired Api api;
   @Autowired JobStore store;
   @Autowired JdbcTemplate db;
   final Task task = new Task(Task.Kind.WORD_COUNT, "two words", 1, 0, 2);
@@ -107,6 +111,26 @@ class QueueTest {
     db.update("UPDATE jobs SET due=now()");
     store.fail(store.claim("a").orElseThrow(), "timeout");
     assertEquals("DEAD", db.queryForObject("SELECT state FROM jobs", String.class));
+  }
+
+  @Test
+  void overviewRejectsUnknownStates() throws Exception {
+    store.submit(task, "job");
+    store.claim("a");
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    for (String state : List.of("RUNNIGN", "running"))
+      http.perform(get("/api/overview").param("state", state)).andExpect(status().isBadRequest());
+    for (String state : List.of("WAITING", "SUCCEEDED", "DEAD"))
+      http.perform(get("/api/overview").param("state", state))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.jobs.length()").value(0));
+    for (String state : List.of("ALL", "RUNNING"))
+      http.perform(get("/api/overview").param("state", state))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.jobs.length()").value(1));
+    http.perform(get("/api/overview"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jobs.length()").value(1));
   }
 
   @Test
