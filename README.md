@@ -6,6 +6,21 @@ What happens if a worker crashes halfway through a job? QueueForge lets you try 
 
 The project uses Java 21, Spring Boot, PostgreSQL, Redis Streams and a React dashboard written in TypeScript.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[React dashboard] --> API[Spring Boot API]
+  API --> DB[(PostgreSQL: jobs and schedules)]
+  API -->|After commit: wake-up notification| RS[(Redis Streams)]
+  RS --> W[Workers]
+  W -->|Claim, renew lease, persist results| DB
+  S[Scheduler] -->|Recover expired leases and create scheduled jobs| DB
+  W -->|Periodic fallback polling| DB
+```
+
+PostgreSQL holds the durable job state; Redis notifications reduce polling latency but are not the source of truth. Worker leases and attempt checks protect job state from stale workers.
+
 ## Run it locally
 
 With Docker Compose installed, run these commands from a terminal.
