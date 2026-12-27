@@ -14,6 +14,9 @@ class Api {
   @org.springframework.beans.factory.annotation.Value("${queue.showcase:false}")
   private boolean showcase;
 
+  private static final Set<String> STATES =
+      Set.of("ALL", "WAITING", "RUNNING", "SUCCEEDED", "DEAD");
+
   private long window;
   private int submissions;
 
@@ -94,6 +97,9 @@ WHERE state='DEAD' AND id=?
 
   @GetMapping("/overview")
   Map<String, Object> overview(@RequestParam(defaultValue = "ALL") String state) {
+    if (!STATES.contains(state))
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "state must be ALL, WAITING, RUNNING, SUCCEEDED or DEAD");
     return Map.of(
         "showcase", showcase,
         "counts", db.queryForList("SELECT state, count(*) AS total FROM jobs GROUP BY state"),
