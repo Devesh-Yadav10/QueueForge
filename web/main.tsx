@@ -318,7 +318,10 @@ function Console() {
                           <span role="status">Copied!</span>
                         )}
                         {copyErrorJobId === j.id && (
-                          <span role="alert">Copy failed</span>
+                          <span role="alert" className="copy-error">
+                            Clipboard unavailable. Select and copy this ID manually:{" "}
+                            <code>{j.id}</code>
+                          </span>
                         )}
                       </div>
                     </td>

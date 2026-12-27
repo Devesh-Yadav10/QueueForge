@@ -401,6 +401,7 @@ header a:hover {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .copy-id {
@@ -433,6 +434,12 @@ header a:hover {
 .job-id span {
   font-size: 11px;
   font-weight: 600;
+}
+.job-id .copy-error {
+  display: block;
+  flex-basis: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .job-id [role="status"] {
