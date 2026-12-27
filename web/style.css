@@ -397,3 +397,51 @@ header a:hover {
   max-width: 700px;
   margin: 6px 0 12px;
 }
+.job-id {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.copy-id {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #5d6a81;
+}
+
+.copy-id svg {
+  width: 15px;
+  height: 15px;
+}
+
+.copy-id:hover {
+  color: #464fd7;
+  border-color: #d7dee7;
+  background: #f5f6ff;
+}
+
+.copy-id:focus-visible {
+  outline: 2px solid #464fd7;
+  outline-offset: 2px;
+}
+
+.job-id span {
+  font-size: 11px;
+  font-weight: 600;
+}
+.job-id .copy-error {
+  display: block;
+  flex-basis: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.job-id [role="status"] {
+  color: #007650;
+}
