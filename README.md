@@ -103,6 +103,13 @@ In a short local Windows test, 10 virtual users submitted 200 word-count jobs an
 
 Build the dashboard with `cd web && npm ci && npm run build`. From the repository root, `mvn package` bundles the dashboard and guide into the jar. Run `java -jar target/queueforge-1.0.0.jar` with DB_URL, DB_USER, DB_PASSWORD, REDIS_HOST and REDIS_PORT set for your services. Set WORKER=false for an API-only process.
 
+Each worker prunes inactive heartbeat records at startup and then hourly. Set
+`WORKER_HEARTBEAT_RETENTION_DAYS` (default 7) and
+`WORKER_HEARTBEAT_CLEANUP_BATCH_SIZE` (default 500) to positive integers to
+change the retention period or maximum rows removed per run. The dashboard
+still shows workers seen within 15 seconds. Cleanup only removes heartbeat
+records and leaves job leases and ownership intact.
+
 Start optional monitoring with `docker compose --profile monitoring up -d`. Open [Grafana](http://localhost:3000), select Explore and choose QueueForge. Try `sum by (outcome) (queueforge_attempts_total)`. Prometheus discovers the API and workers separately. Counts reset when a process restarts.
 
 For a code walkthrough, start with [JobStore](src/main/java/dev/queueforge/JobStore.java), [Worker](src/main/java/dev/queueforge/Worker.java) and the [concurrency tests](src/test/java/dev/queueforge/QueueTest.java).

@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS workers (
     name text PRIMARY KEY,
     seen timestamptz NOT NULL
 );
+CREATE INDEX IF NOT EXISTS workers_seen ON workers (seen, name);
 CREATE TABLE IF NOT EXISTS schedules (
     id uuid PRIMARY KEY,
     cron text NOT NULL,
