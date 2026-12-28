@@ -54,8 +54,20 @@ assert call(path)["attempts"] == 2
 dead = call("/api/jobs", dict(task, kind="FAIL", maxAttempts=1), key + "-dead")
 path = "/api/jobs/" + dead["id"]
 wait_for(lambda: call(path)["state"] == "DEAD")
-call(path + "/retry", method="POST")
-wait_for(lambda: call(path)["state"] == "DEAD")
+first = call(path)
+assert first["attempts"] == 1
+with urlopen(Request(base + path + "/retry", method="POST"), timeout=5) as response:
+    assert response.status == 200
+
+
+def failed_again():
+    # Every run that ends sets finished_at, so a new value means that the job ran again.
+    job = call(path)
+    return job["state"] == "DEAD" and job["finished_at"] != first["finished_at"]
+
+
+wait_for(failed_again)
+assert call(path)["attempts"] == 1
 schedule = call("/api/schedules", dict(cron="0 * * * * *", task=task))
 call("/api/schedules/" + schedule["id"], method="DELETE")
 print("Dashboard, workers, idempotency, retries, dead letters and schedules passed.")
