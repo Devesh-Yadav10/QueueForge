@@ -137,6 +137,22 @@ WHERE id=? AND owner=? AND attempts=? AND state='RUNNING' AND lease_until>now()
         owner);
   }
 
+  int pruneWorkerHeartbeats(int retentionDays, int batchSize) {
+    return db.update(
+        """
+        DELETE FROM workers
+        WHERE name IN (
+            SELECT name FROM workers
+            WHERE seen < now() - make_interval(days => ?)
+            ORDER BY seen, name
+            LIMIT ?
+            FOR UPDATE SKIP LOCKED
+        )
+        """,
+        retentionDays,
+        batchSize);
+  }
+
   UUID schedule(String cron, Task task) {
     if (!CronExpression.isValidExpression(cron) || task.delaySeconds() != 0)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);

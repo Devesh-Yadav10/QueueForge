@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -101,6 +102,56 @@ class QueueTest {
     var replacement = store.claim("b").orElseThrow();
     assertFalse(store.complete(old, "late"));
     assertTrue(store.complete(replacement, "2"));
+  }
+
+  @Test
+  @Transactional
+  void prunesOldestHeartbeatsInBatchesWithoutChangingLeases() {
+    db.update(
+        """
+        INSERT INTO workers(name, seen) VALUES
+            ('oldest', now() - interval '9 days'),
+            ('expired', now() - interval '8 days'),
+            ('cutoff', now() - interval '7 days'),
+            ('quiet', now() - interval '6 days')
+        """);
+    store.heartbeat("active");
+    var job = store.submit(task, "owned");
+    assertEquals(job, store.claim("oldest").orElseThrow().id());
+    var lease = db.queryForMap("SELECT owner, lease_until, state FROM jobs WHERE id=?", job);
+
+    assertEquals(1, store.pruneWorkerHeartbeats(7, 1));
+    assertEquals(
+        List.of("active", "cutoff", "expired", "quiet"),
+        db.queryForList("SELECT name FROM workers ORDER BY name", String.class));
+    assertEquals(1, store.pruneWorkerHeartbeats(7, 500));
+    assertEquals(
+        List.of("active", "cutoff", "quiet"),
+        db.queryForList("SELECT name FROM workers ORDER BY name", String.class));
+    assertEquals(0, store.pruneWorkerHeartbeats(7, 500));
+    assertEquals(lease, db.queryForMap("SELECT owner, lease_until, state FROM jobs WHERE id=?", job));
+  }
+
+  @Test
+  void cleanupSkipsHeartbeatLockedByAnotherTransaction() throws Exception {
+    db.update(
+        """
+        INSERT INTO workers(name, seen) VALUES
+            ('refreshing', now() - interval '9 days'),
+            ('expired', now() - interval '8 days')
+        """);
+    var pool = Executors.newSingleThreadExecutor();
+    try (var connection = Objects.requireNonNull(db.getDataSource()).getConnection();
+        var refresh = connection.prepareStatement("UPDATE workers SET seen=now() WHERE name=?")) {
+      connection.setAutoCommit(false);
+      refresh.setString(1, "refreshing");
+      assertEquals(1, refresh.executeUpdate());
+      assertEquals(1, pool.submit(() -> store.pruneWorkerHeartbeats(7, 1)).get(5, TimeUnit.SECONDS));
+      connection.commit();
+    } finally {
+      pool.shutdownNow();
+    }
+    assertEquals(List.of("refreshing"), db.queryForList("SELECT name FROM workers", String.class));
   }
 
   @Test
