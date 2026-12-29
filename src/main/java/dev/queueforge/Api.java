@@ -2,6 +2,7 @@ package dev.queueforge;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -87,6 +88,12 @@ WHERE state='DEAD' AND id=?
   Map<String, UUID> schedule(@Valid @RequestBody Schedule schedule) {
     if (showcase) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     return Map.of("id", store.schedule(schedule.cron(), schedule.task()));
+  }
+
+  @GetMapping("/schedules/preview")
+  Map<String, List<Instant>> preview(@RequestParam @NotBlank @Size(max = 100) String cron) {
+    if (showcase) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    return Map.of("runs", ScheduleTimes.preview(cron, Instant.now()));
   }
 
   @DeleteMapping("/schedules/{id}")

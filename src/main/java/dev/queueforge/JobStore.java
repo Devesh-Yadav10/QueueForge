@@ -6,7 +6,6 @@ import java.time.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -154,7 +153,7 @@ WHERE id=? AND owner=? AND attempts=? AND state='RUNNING' AND lease_until>now()
   }
 
   UUID schedule(String cron, Task task) {
-    if (!CronExpression.isValidExpression(cron) || task.delaySeconds() != 0)
+    if (task.delaySeconds() != 0)
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     UUID id = UUID.randomUUID();
     db.update(
@@ -162,14 +161,8 @@ WHERE id=? AND owner=? AND attempts=? AND state='RUNNING' AND lease_until>now()
         id,
         cron,
         encode(task),
-        next(cron, Instant.now()));
+        Timestamp.from(ScheduleTimes.next(cron, Instant.now())));
     return id;
-  }
-
-  private Timestamp next(String cron, Instant after) {
-    var next = CronExpression.parse(cron).next(after.atZone(ZoneOffset.UTC));
-    if (next == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-    return Timestamp.from(next.toInstant());
   }
 
   @Transactional
@@ -185,7 +178,9 @@ WHERE id=? AND owner=? AND attempts=? AND state='RUNNING' AND lease_until>now()
       submit(decode((String) row.get("spec")), "cron/" + row.get("id") + "/" + due);
       db.update(
           "UPDATE schedules SET due=? WHERE id=?",
-          next((String) row.get("cron"), ((Timestamp) row.get("observed")).toInstant()),
+          Timestamp.from(
+              ScheduleTimes.next(
+                  (String) row.get("cron"), ((Timestamp) row.get("observed")).toInstant())),
           row.get("id"));
     }
   }

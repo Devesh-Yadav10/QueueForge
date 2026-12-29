@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -162,6 +163,24 @@ class QueueTest {
     db.update("UPDATE jobs SET due=now()");
     store.fail(store.claim("a").orElseThrow(), "timeout");
     assertEquals("DEAD", db.queryForObject("SELECT state FROM jobs", String.class));
+  }
+
+  @Test
+  void previewsOnlyFiveRunsWithoutWritingSchedulesOrJobs() throws Exception {
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    http.perform(get("/api/schedules/preview").param("cron", "0 */5 * * * *"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.runs.length()").value(5));
+    for (String cron : List.of("", "invalid", "0 0 0 31 2 *", "0 * * * * *" + " ".repeat(101)))
+      http.perform(get("/api/schedules/preview").param("cron", cron))
+          .andExpect(status().isBadRequest());
+    var showcaseApi = new Api(store, null, db);
+    ReflectionTestUtils.setField(showcaseApi, "showcase", true);
+    MockMvcBuilders.standaloneSetup(showcaseApi).build()
+        .perform(get("/api/schedules/preview").param("cron", "0 */5 * * * *"))
+        .andExpect(status().isForbidden());
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM schedules", Integer.class));
+    assertEquals(0, db.queryForObject("SELECT count(*) FROM jobs", Integer.class));
   }
 
   @Test

@@ -77,6 +77,65 @@ async function request(
   return response;
 }
 
+function SchedulePreview() {
+  const [cron, setCron] = useState("0 */5 * * * *");
+  const [runs, setRuns] = useState<string[]>([]);
+  const [previewing, setPreviewing] = useState(false);
+  const [error, setError] = useState("");
+
+  async function preview() {
+    setRuns([]);
+    setError("");
+    setPreviewing(true);
+    try {
+      const query = new URLSearchParams({ cron });
+      const response = await request(`schedules/preview?${query}`);
+      const result: { runs: string[] } = await response.json();
+      setRuns(result.runs);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Preview failed");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  return (
+    <div className="schedule-preview">
+      <label>
+        Cron in UTC (seconds first)
+        <input
+          name="cron"
+          required
+          maxLength={100}
+          readOnly={previewing}
+          value={cron}
+          onChange={(e) => {
+            setCron(e.target.value);
+            setRuns([]);
+            setError("");
+          }}
+        />
+      </label>
+      <button type="button" disabled={!cron.trim() || previewing} onClick={preview}>
+        {previewing ? "Checking…" : "Preview next runs"}
+      </button>
+      <div aria-live="polite">
+        {error && <p>{error}</p>}
+        {runs.length > 0 && (
+          <>
+            <b>Next five runs in UTC</b>
+            <ol>
+              {runs.map((run) => (
+                <li key={run}><time dateTime={run}>{run}</time></li>
+              ))}
+            </ol>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Console() {
   const [data, setData] = useState<Overview>();
   const [filter, setFilter] = useState("ALL");
@@ -453,10 +512,7 @@ function Console() {
             </label>
           )}
           {repeat ? (
-            <label>
-              Cron in UTC (seconds first)
-              <input name="cron" required defaultValue="0 */5 * * * *" />
-            </label>
+            <SchedulePreview />
           ) : (
             <label>
               Delay in seconds

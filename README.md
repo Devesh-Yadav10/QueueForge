@@ -89,6 +89,7 @@ Use the returned ID with `GET /api/jobs/{id}`. Valid tasks are `WORD_COUNT`, `UP
 | GET /api/overview?state=DEAD | Get totals, active workers, schedules and up to 100 matching jobs. `state` can be `ALL` (the default), `WAITING`, `RUNNING`, `SUCCEEDED` or `DEAD`; anything else returns 400 |
 | POST /api/jobs/{id}/retry | Requeue a dead job |
 | POST /api/schedules | Send a six-field UTC cron expression and a task, e.g. `{"cron":"0 */5 * * * *","task":{"kind":"WORD_COUNT","input":"hello","maxAttempts":2}}` |
+| GET /api/schedules/preview?cron=… | Preview the next five run times in UTC without creating a schedule. URL-encode the cron expression. Invalid expressions and expressions with no next run return 400 |
 | DELETE /api/schedules/{id} | Stop future runs |
 
 ## Tests and measurements
