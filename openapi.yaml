@@ -19,7 +19,8 @@ info:
     restrictions that are not part of the normal local API: job input must
     be exactly `Hello from QueueForge`, `maxAttempts` must be at most 3,
     `delaySeconds` at most 30, submissions are limited to 18 per minute
-    (429 beyond that), and `GET /api/jobs/{id}`, `POST /api/schedules` and
+    (429 beyond that; the limit is shared by `POST /api/jobs` and
+    `POST /api/jobs/{id}/retry`), and `GET /api/jobs/{id}`, `POST /api/schedules` and
     `DELETE /api/schedules/{id}` return 403.
 servers:
   - url: http://localhost:8080
@@ -75,7 +76,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '429':
-          description: Showcase-mode submission limit reached (18 per minute)
+          description: Showcase-mode limit reached (18 per minute, shared by submit and retry)
           content:
             application/json:
               schema:
@@ -94,6 +95,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Job'
+        '400':
+          description: Malformed job ID (not a UUID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '403':
           $ref: '#/components/responses/ForbiddenInShowcase'
         '404':
@@ -106,20 +113,29 @@ paths:
     post:
       operationId: retryJob
       summary: Requeue a dead job
-      description: Resets a job in the DEAD state to WAITING with its attempt count cleared.
+      description: |
+        Resets a job in the DEAD state to WAITING with its attempt count
+        cleared. In showcase mode, retry shares the 18-per-minute limit
+        with job submission.
       parameters:
         - $ref: '#/components/parameters/JobIdPath'
       responses:
         '200':
           description: Job requeued (empty response body)
+        '400':
+          description: Malformed job ID (not a UUID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
-          description: The job is not in the DEAD state, so it cannot be retried this way
+          description: No job with that ID, or the job is not in the DEAD state, so it cannot be retried this way
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '429':
-          description: Showcase-mode submission limit reached (18 per minute)
+          description: Showcase-mode limit reached (18 per minute, shared by submit and retry)
           content:
             application/json:
               schema:
@@ -131,7 +147,9 @@ paths:
       description: |
         Creates a schedule from a six-field UTC cron expression and a
         task. Returns 403 in showcase mode. An invalid cron expression
-        returns 400.
+        returns 400, as does a task with a nonzero `delaySeconds`:
+        recurring schedules cannot have a delayed task, so a scheduled
+        task's `delaySeconds` must be 0.
       requestBody:
         required: true
         content:
@@ -159,7 +177,9 @@ paths:
     delete:
       operationId: deleteSchedule
       summary: Stop future runs of a schedule
-      description: Deletes the schedule. Returns 403 in showcase mode.
+      description: |
+        Deletes the schedule. Returns 403 in showcase mode. Deleting a
+        well-formed UUID that does not exist still returns 200.
       parameters:
         - name: id
           in: path
@@ -170,7 +190,13 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Schedule deleted (empty response body)
+          description: Schedule deleted, or no schedule with that ID existed (empty response body)
+        '400':
+          description: Malformed schedule ID (not a UUID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '403':
           $ref: '#/components/responses/ForbiddenInShowcase'
   /api/overview:
@@ -179,8 +205,8 @@ paths:
       summary: Totals, workers, schedules and recent jobs
       description: |
         Returns job counts by state, workers seen within the last
-        15 seconds, up to 100 schedules and up to 100 jobs matching the
-        requested state, newest first.
+        15 seconds, up to 100 schedules ordered by due time and up to
+        100 jobs matching the requested state, newest first.
       parameters:
         - name: state
           in: query
@@ -228,6 +254,7 @@ components:
   schemas:
     Task:
       type: object
+      additionalProperties: false
       required: [kind, input, maxAttempts]
       properties:
         kind:
@@ -242,6 +269,7 @@ components:
           type: string
           minLength: 1
           maxLength: 4096
+          pattern: '.*\S.*'
           description: Task input, at most 4,096 characters and not blank
         priority:
           type: integer
@@ -260,18 +288,35 @@ components:
           minimum: 1
           maximum: 8
           description: Total attempts before the job moves to DEAD
+    ScheduleTask:
+      description: |
+        A task for a recurring schedule. Identical to Task, except
+        delaySeconds must be 0: JobStore.schedule rejects a nonzero
+        delay with HTTP 400.
+      allOf:
+        - $ref: '#/components/schemas/Task'
+        - type: object
+          properties:
+            delaySeconds:
+              type: integer
+              minimum: 0
+              maximum: 0
+              default: 0
+              description: Must be 0 for a scheduled task
     ScheduleRequest:
       type: object
+      additionalProperties: false
       required: [cron, task]
       properties:
         cron:
           type: string
           minLength: 1
           maxLength: 100
+          pattern: '.*\S.*'
           description: Six-field UTC cron expression
           example: '0 */5 * * * *'
         task:
-          $ref: '#/components/schemas/Task'
+          $ref: '#/components/schemas/ScheduleTask'
     JobId:
       type: object
       required: [id]
@@ -358,6 +403,7 @@ components:
         schedules:
           type: array
           maxItems: 100
+          description: Schedules ordered by due time
           items:
             type: object
             properties:
