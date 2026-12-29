@@ -1,0 +1,424 @@
+openapi: 3.0.3
+info:
+  title: QueueForge API
+  version: 1.0.0
+  description: |
+    HTTP API of the QueueForge local demo (Spring Boot API in `Api.java`,
+    task validation in `Task.java`). This document describes only the
+    endpoints that exist today; it does not add or promise new ones.
+
+    QueueForge is a local engineering demo with sample credentials and no
+    login. Keep it on localhost, use sample data and do not expose it to
+    the internet.
+
+    Execution is at least once within a bounded retry budget. Submitting
+    the same task again with the same `Idempotency-Key` returns the
+    original job ID; reusing that key for a different task returns 409.
+
+    Showcase mode (`queue.showcase=true`, used by the public demo) adds
+    restrictions that are not part of the normal local API: job input must
+    be exactly `Hello from QueueForge`, `maxAttempts` must be at most 3,
+    `delaySeconds` at most 30, submissions are limited to 18 per minute
+    (429 beyond that), and `GET /api/jobs/{id}`, `POST /api/schedules` and
+    `DELETE /api/schedules/{id}` return 403.
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose stack (default)
+paths:
+  /api/jobs:
+    post:
+      operationId: submitJob
+      summary: Submit a job
+      description: |
+        Submits a task for a worker to run. A retry with the same
+        `Idempotency-Key` and the same body returns the original job ID
+        instead of creating a second job.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: |
+            Caller-chosen key that makes resubmission safe. Letters,
+            digits, `_`, `.`, `:` and `-`, 1 to 90 characters.
+          schema:
+            type: string
+            pattern: '^[a-zA-Z0-9_.:-]{1,90}$'
+            maxLength: 90
+          example: count-001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Task'
+            example:
+              kind: WORD_COUNT
+              input: three small words
+              priority: 5
+              delaySeconds: 0
+              maxAttempts: 3
+      responses:
+        '200':
+          description: Job accepted (or the original job for a duplicate submission)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobId'
+              example:
+                id: 3f6b0f62-2f6d-4f6d-9f6d-2f6d4f6d9f6d
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: The Idempotency-Key was already used for a different task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Showcase-mode submission limit reached (18 per minute)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/jobs/{id}:
+    get:
+      operationId: getJob
+      summary: Read a job
+      description: Returns the stored job row, including input, result, errors and lease details. Returns 403 in showcase mode.
+      parameters:
+        - $ref: '#/components/parameters/JobIdPath'
+      responses:
+        '200':
+          description: The job row
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        '403':
+          $ref: '#/components/responses/ForbiddenInShowcase'
+        '404':
+          description: No job with that ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/jobs/{id}/retry:
+    post:
+      operationId: retryJob
+      summary: Requeue a dead job
+      description: Resets a job in the DEAD state to WAITING with its attempt count cleared.
+      parameters:
+        - $ref: '#/components/parameters/JobIdPath'
+      responses:
+        '200':
+          description: Job requeued (empty response body)
+        '409':
+          description: The job is not in the DEAD state, so it cannot be retried this way
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Showcase-mode submission limit reached (18 per minute)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/schedules:
+    post:
+      operationId: createSchedule
+      summary: Create a recurring schedule
+      description: |
+        Creates a schedule from a six-field UTC cron expression and a
+        task. Returns 403 in showcase mode. An invalid cron expression
+        returns 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+            example:
+              cron: '0 */5 * * * *'
+              task:
+                kind: WORD_COUNT
+                input: hello
+                maxAttempts: 2
+      responses:
+        '200':
+          description: Schedule created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/ForbiddenInShowcase'
+  /api/schedules/{id}:
+    delete:
+      operationId: deleteSchedule
+      summary: Stop future runs of a schedule
+      description: Deletes the schedule. Returns 403 in showcase mode.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Schedule ID returned when the schedule was created
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Schedule deleted (empty response body)
+        '403':
+          $ref: '#/components/responses/ForbiddenInShowcase'
+  /api/overview:
+    get:
+      operationId: getOverview
+      summary: Totals, workers, schedules and recent jobs
+      description: |
+        Returns job counts by state, workers seen within the last
+        15 seconds, up to 100 schedules and up to 100 jobs matching the
+        requested state, newest first.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Job state to list; anything else returns 400
+          schema:
+            type: string
+            enum: [ALL, WAITING, RUNNING, SUCCEEDED, DEAD]
+            default: ALL
+      responses:
+        '200':
+          description: Overview snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Overview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+components:
+  parameters:
+    JobIdPath:
+      name: id
+      in: path
+      required: true
+      description: Job ID returned when the job was submitted
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: |
+        Invalid request: task validation failed, the Idempotency-Key does
+        not match the allowed pattern, the cron expression is invalid, the
+        overview state is unknown, or a showcase-mode restriction was hit
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ForbiddenInShowcase:
+      description: This endpoint is disabled in showcase mode
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Task:
+      type: object
+      required: [kind, input, maxAttempts]
+      properties:
+        kind:
+          type: string
+          description: |
+            Built-in demo task kind. WORD_COUNT returns the word count,
+            UPPERCASE returns the input upper-cased, WAIT sleeps 10 seconds
+            then returns the input, FLAKY fails its first attempt then
+            returns the input, FAIL always fails.
+          enum: [WORD_COUNT, UPPERCASE, WAIT, FLAKY, FAIL]
+        input:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Task input, at most 4,096 characters and not blank
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 9
+          default: 0
+          description: Higher priority jobs are claimed first
+        delaySeconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          default: 0
+          description: Seconds before the job becomes due
+        maxAttempts:
+          type: integer
+          minimum: 1
+          maximum: 8
+          description: Total attempts before the job moves to DEAD
+    ScheduleRequest:
+      type: object
+      required: [cron, task]
+      properties:
+        cron:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Six-field UTC cron expression
+          example: '0 */5 * * * *'
+        task:
+          $ref: '#/components/schemas/Task'
+    JobId:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+    Job:
+      type: object
+      description: A row of the jobs table, as stored
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_key:
+          type: string
+          description: Internal request key derived from the Idempotency-Key
+        spec:
+          type: string
+          description: Serialized task specification
+        kind:
+          type: string
+          enum: [WORD_COUNT, UPPERCASE, WAIT, FLAKY, FAIL]
+        priority:
+          type: integer
+        state:
+          type: string
+          enum: [WAITING, RUNNING, SUCCEEDED, DEAD]
+        attempts:
+          type: integer
+        max_attempts:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        due:
+          type: string
+          format: date-time
+        owner:
+          type: string
+          nullable: true
+          description: Worker currently holding the lease, if any
+        lease_until:
+          type: string
+          format: date-time
+          nullable: true
+        result:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+    Overview:
+      type: object
+      properties:
+        showcase:
+          type: boolean
+          description: Whether showcase mode is enabled
+        counts:
+          type: array
+          items:
+            type: object
+            properties:
+              state:
+                type: string
+                enum: [WAITING, RUNNING, SUCCEEDED, DEAD]
+              total:
+                type: integer
+                format: int64
+        workers:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              seen:
+                type: string
+                format: date-time
+        schedules:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              cron:
+                type: string
+              spec:
+                type: string
+              due:
+                type: string
+                format: date-time
+        jobs:
+          type: array
+          maxItems: 100
+          description: Matching jobs, newest first; result is truncated to 100 characters
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              kind:
+                type: string
+              state:
+                type: string
+                enum: [WAITING, RUNNING, SUCCEEDED, DEAD]
+              attempts:
+                type: integer
+              max_attempts:
+                type: integer
+              priority:
+                type: integer
+              owner:
+                type: string
+                nullable: true
+              due:
+                type: string
+                format: date-time
+              created_at:
+                type: string
+                format: date-time
+              error:
+                type: string
+                nullable: true
+              result:
+                type: string
+                nullable: true
+    Error:
+      type: object
+      description: Spring Boot default error response body
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+        path:
+          type: string
