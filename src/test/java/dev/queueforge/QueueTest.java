@@ -192,4 +192,28 @@ class QueueTest {
     store.tick();
     assertEquals(1, db.queryForObject("SELECT count(*) FROM jobs", Integer.class));
   }
+
+  @Test
+  void overlappingSchedulersCreateOneJob() throws Exception {
+    // Yearly, so the next run cannot become due while the test is running.
+    store.schedule("0 0 0 1 7 *", task);
+    db.update("UPDATE schedules SET due=now()-interval '5 minutes'");
+    int schedulers = 6;
+    var start = new CyclicBarrier(schedulers);
+    try (var pool = Executors.newFixedThreadPool(schedulers)) {
+      List<Future<?>> calls = new ArrayList<>();
+      for (int i = 0; i < schedulers; i++)
+        calls.add(
+            pool.submit(
+                () -> {
+                  start.await(10, TimeUnit.SECONDS);
+                  store.tick();
+                  return null;
+                }));
+      for (var call : calls) call.get();
+    }
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM jobs", Integer.class));
+    assertEquals(
+        List.of(true), db.queryForList("SELECT due > now() FROM schedules", Boolean.class));
+  }
 }
