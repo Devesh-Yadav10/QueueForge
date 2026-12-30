@@ -273,6 +273,18 @@ label {
 form {
   gap: 16px;
 }
+.schedule-preview {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.schedule-preview label {
+  justify-self: stretch;
+}
+.schedule-preview ol {
+  margin: 6px 0 0;
+  padding-left: 24px;
+}
 label {
   min-width: 0;
   font-weight: 600;
