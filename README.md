@@ -8,13 +8,18 @@ The project uses Java 21, Spring Boot, PostgreSQL, Redis Streams and a React das
 
 ## Contribute
 
-QueueForge is MIT-licensed and welcomes first-time and experienced contributors interested in backend reliability, Java, PostgreSQL, Redis and React.
+**[Find an unassigned first issue](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22)** · [Contributor guide](CONTRIBUTING.md) · [All open issues](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20is%3Aopen)
 
-- [Good first issues](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22) — start with a focused improvement.
-- [All open issues](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20state%3Aopen) — find more substantial tasks or report a reproducible problem.
-- [Contribution guide](CONTRIBUTING.md) — setup, verification and review expectations.
+Try the [failure walkthrough](#try-a-failure) locally. Watch the attempt count change, then pick a part of the system you want to explore.
 
-You can contribute tests, accessibility improvements, documentation, or backend fixes. Please comment on an issue before starting so we can avoid duplicate work. Real-world feedback on queue failure scenarios is welcome, even without a pull request.
+| Interested in | Where to start | How to check your change |
+| --- | --- | --- |
+| React and accessibility | [Dashboard](web/main.tsx) · filters, keyboard controls and form feedback | From `web/`, run `npm ci && npm run build` and try the affected flow in a browser |
+| Java and PostgreSQL | [Queue guarantees](#where-the-guarantees-come-from) · retries, leases and duplicate submissions | Run `mvn verify` with Docker running |
+| Testing and reliability | [Smoke test](scripts/smoke.py) · follow a job through the API | Run `python scripts/smoke.py` against the local stack |
+| Documentation | [Local setup](#run-it-locally) · follow the steps from a clean checkout | Include the command, platform and unexpected result |
+
+Check the issue discussion and existing PRs before starting. Leave a short comment describing your approach and any questions. A useful bug report can be as simple as the steps you tried, what you expected and what happened. Use sample data and remove credentials from logs.
 
 ## Architecture
 
