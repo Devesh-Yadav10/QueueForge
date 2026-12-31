@@ -93,7 +93,7 @@ curl http://localhost:8080/api/jobs \
   -d '{"kind":"WORD_COUNT","input":"three small words","priority":5,"maxAttempts":3}'
 ```
 
-Use the returned ID with `GET /api/jobs/{id}`. Valid tasks are `WORD_COUNT`, `UPPERCASE`, `WAIT`, `FLAKY` and `FAIL`. Inputs are limited to 4,096 characters. Priority ranges from 0 to 9, delay from 0 to 86,400 seconds and attempts from 1 to 8.
+Use the returned ID with `GET /api/jobs/{id}`. A machine-readable OpenAPI description of these endpoints is in [openapi.yaml](openapi.yaml). Valid tasks are `WORD_COUNT`, `UPPERCASE`, `WAIT`, `FLAKY` and `FAIL`. Inputs are limited to 4,096 characters. Priority ranges from 0 to 9, delay from 0 to 86,400 seconds and attempts from 1 to 8.
 
 A runnable single-file Java client that submits with a stable idempotency key and polls for the result is in [examples/java-client](examples/java-client/README.md).
 
