@@ -2,7 +2,10 @@ package dev.queueforge;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,6 +23,12 @@ class Api {
 
   private long window;
   private int submissions;
+
+  private static void validateState(String state) {
+    if (!STATES.contains(state))
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "state must be ALL, WAITING, RUNNING, SUCCEEDED or DEAD");
+  }
 
   private synchronized void checkLimit() {
     if (!showcase) return;
@@ -102,11 +111,69 @@ WHERE state='DEAD' AND id=?
     db.update("DELETE FROM schedules WHERE id=?", id);
   }
 
+  record JobPage(List<Map<String, Object>> jobs, String nextCursor) {}
+
+  private record JobCursor(Instant createdAt, UUID id) {
+    static JobCursor parse(String cursor) {
+      try {
+        // Up to 27 characters for the UTC timestamp, '_' and a 36-character UUID.
+        int separator = cursor.indexOf('_');
+        if (separator < 0 || cursor.length() > 64) throw new IllegalArgumentException();
+        var time = Instant.parse(cursor.substring(0, separator));
+        var id = UUID.fromString(cursor.substring(separator + 1));
+        var position = new JobCursor(time, id);
+        int year = time.atOffset(ZoneOffset.UTC).getYear();
+        // Reject normalized dates and abbreviated UUIDs accepted by the Java parsers.
+        if (year < 1 || year > 9999 || !position.encode().equals(cursor))
+          throw new IllegalArgumentException();
+        return position;
+      } catch (DateTimeException | IllegalArgumentException e) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid cursor", e);
+      }
+    }
+
+    String encode() {
+      return createdAt + "_" + id;
+    }
+  }
+
+  @GetMapping("/jobs")
+  JobPage jobs(
+      @RequestParam(required = false) String state,
+      @RequestParam(required = false) String limit,
+      @RequestParam(required = false) String cursor) {
+    if (state == null) state = "ALL";
+    validateState(state);
+    if (limit != null && !limit.matches("[1-9][0-9]?|100"))
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 100");
+    int size = limit == null ? 50 : Integer.parseInt(limit);
+
+    String sql =
+        """
+        SELECT id, kind, state, priority, attempts, max_attempts, created_at, due
+        FROM jobs WHERE (?='ALL' OR state=?)
+        """;
+    var args = new ArrayList<Object>(List.of(state, state));
+    if (cursor != null) {
+      var after = JobCursor.parse(cursor);
+      sql += " AND (created_at, id) < (?, ?)";
+      args.add(Timestamp.from(after.createdAt()));
+      args.add(after.id());
+    }
+    args.add(size + 1);
+    var rows = db.queryForList(sql + " ORDER BY created_at DESC, id DESC LIMIT ?", args.toArray());
+    if (rows.size() <= size) return new JobPage(rows, null);
+
+    // The extra row belongs to the next page. Resume after the last row we actually return.
+    rows.removeLast();
+    var last = rows.getLast();
+    var time = ((Timestamp) last.get("created_at")).toInstant();
+    return new JobPage(rows, new JobCursor(time, (UUID) last.get("id")).encode());
+  }
+
   @GetMapping("/overview")
   Map<String, Object> overview(@RequestParam(defaultValue = "ALL") String state) {
-    if (!STATES.contains(state))
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "state must be ALL, WAITING, RUNNING, SUCCEEDED or DEAD");
+    validateState(state);
     return Map.of(
         "showcase", showcase,
         "counts", db.queryForList("SELECT state, count(*) AS total FROM jobs GROUP BY state"),

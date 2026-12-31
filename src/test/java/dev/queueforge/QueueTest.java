@@ -1,11 +1,16 @@
 package dev.queueforge;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.jayway.jsonpath.JsonPath;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
@@ -234,6 +239,147 @@ class QueueTest {
         .andExpect(status().isOk());
 
     assertEquals(List.of(kept), db.queryForList("SELECT id FROM schedules", UUID.class));
+  }
+
+  @Test
+  void jobsReturnsEmptyListWhenNoJobsExist() throws Exception {
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+
+    for (String url : List.of("/api/jobs", "/api/jobs?state=ALL")) {
+      http.perform(get(url))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.jobs").isArray())
+          .andExpect(jsonPath("$.jobs.length()").value(0))
+          .andExpect(jsonPath("$.nextCursor").value(nullValue()));
+    }
+  }
+
+  @Test
+  void jobsRejectUnknownState() throws Exception {
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    for (String state : List.of("", "RUNNIGN", "running"))
+      http.perform(get("/api/jobs").param("state", state)).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void jobsReturnsSubmittedJob() throws Exception {
+    String id = store.submit(task, "job").toString();
+    assertTrue(store.complete(store.claim("worker").orElseThrow(), task.input()));
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    http.perform(get("/api/jobs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jobs").isArray())
+        .andExpect(jsonPath("$.jobs.length()").value(1))
+        .andExpect(jsonPath("$.jobs[0].id").value(id))
+        .andExpect(jsonPath("$.jobs[0].spec").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.jobs[0].request_key").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.jobs[0].result").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.jobs[0].error").doesNotHaveJsonPath())
+        .andExpect(content().string(not(containsString(task.input()))));
+  }
+
+  @Test
+  void jobsFiltersByState() throws Exception {
+    UUID runningId = store.submit(task, "job-1");
+    store.claim("worker-1").orElseThrow();
+    store.submit(task, "job-2");
+
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    http.perform(get("/api/jobs").param("state", "RUNNING"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jobs.length()").value(1))
+        .andExpect(jsonPath("$.jobs[0].state").value("RUNNING"))
+        .andExpect(jsonPath("$.jobs[0].id").value(runningId.toString()));
+    for (String url : List.of("/api/jobs", "/api/jobs?state=ALL"))
+      http.perform(get(url)).andExpect(jsonPath("$.jobs.length()").value(2));
+    http.perform(get("/api/jobs?state=DEAD")).andExpect(jsonPath("$.jobs").isEmpty());
+  }
+
+  @Test
+  void jobsRejectInvalidLimitsAndCursors() throws Exception {
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    for (String limit : List.of("", "0", "-1", "101", "1.5", "all", "2147483648"))
+      http.perform(get("/api/jobs").param("limit", limit)).andExpect(status().isBadRequest());
+    for (String cursor :
+        List.of(
+            "",
+            "bad-cursor",
+            "not-a-date_" + UUID.randomUUID(),
+            "2025-01-01T00:00:00Z_not-a-uuid",
+            "2025-01-01T00:00:00Z_1-2-3-4-5",
+            "2025-01-01T00:00:00.123456789Z_" + UUID.randomUUID()))
+      http.perform(get("/api/jobs").param("cursor", cursor)).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void jobsCanPageBeyondTheOverviewLimit() throws Exception {
+    db.update(
+        """
+        INSERT INTO jobs(id, request_key, spec, kind, priority, max_attempts, due)
+        SELECT gen_random_uuid(), n::text, '{}', 'WORD_COUNT', 1, 2, now()
+        FROM generate_series(1, 101) n
+        """);
+    db.update("UPDATE jobs SET created_at = date_trunc('second', created_at)");
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    http.perform(get("/api/jobs")).andExpect(jsonPath("$.jobs.length()").value(50));
+    var page =
+        http.perform(get("/api/jobs?limit=100"))
+            .andExpect(jsonPath("$.jobs.length()").value(100))
+            .andExpect(jsonPath("$.nextCursor").isString())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String cursor = JsonPath.read(page, "$.nextCursor");
+    String last =
+        http.perform(get("/api/jobs?limit=1").param("cursor", cursor))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.jobs.length()").value(1))
+            .andExpect(jsonPath("$.nextCursor").value(nullValue()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    List<String> ids = JsonPath.read(page, "$.jobs[*].id");
+    assertFalse(ids.contains(JsonPath.read(last, "$.jobs[0].id")));
+    http.perform(get("/api/overview"))
+        .andExpect(jsonPath("$.jobs.length()").value(100))
+        .andExpect(jsonPath("$.nextCursor").doesNotHaveJsonPath());
+  }
+
+  @Test
+  void jobsPageThroughTiedTimestampsDespiteNewSubmissions() throws Exception {
+    // Three waiting jobs tie. An intervening DEAD job must also be skipped on page two.
+    for (int i = 1; i <= 5; i++)
+      db.update(
+          """
+          INSERT INTO jobs(id, request_key, spec, kind, priority, max_attempts, due, created_at)
+          VALUES (?, ?, '{}', 'WORD_COUNT', 1, 2, now(), '2025-01-01 00:00:00.123456+00')
+          """,
+          new UUID(0, i),
+          "job-" + i);
+    db.update("UPDATE jobs SET state='DEAD' WHERE id=?", new UUID(0, 1));
+    db.update(
+        "UPDATE jobs SET created_at=created_at-interval '1 microsecond' WHERE id=?",
+        new UUID(0, 5));
+
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    String url = "/api/jobs?state=WAITING&limit=2";
+    String first =
+        http.perform(get(url))
+            .andExpect(status().isOk())
+            .andExpect(
+                jsonPath("$.jobs[*].id", contains(new UUID(0, 4).toString(), new UUID(0, 3).toString())))
+            .andExpect(jsonPath("$.nextCursor").isString())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String cursor = JsonPath.read(first, "$.nextCursor");
+
+    store.submit(task, "newer");
+    http.perform(get(url).param("cursor", cursor))
+        .andExpect(status().isOk())
+        .andExpect(
+            jsonPath("$.jobs[*].id", contains(new UUID(0, 2).toString(), new UUID(0, 5).toString())))
+        .andExpect(jsonPath("$.nextCursor").value(nullValue()));
   }
 
   @Test
