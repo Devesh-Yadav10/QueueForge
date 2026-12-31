@@ -27,6 +27,50 @@ servers:
     description: Local Docker Compose stack (default)
 paths:
   /api/jobs:
+    get:
+      operationId: listJobs
+      summary: List job summaries, newest first
+      description: |
+        Orders jobs by `created_at` descending, then `id` descending.
+        Each request reads the current queue, so job states can change
+        between pages. Summaries omit task input, results and errors.
+      parameters:
+        - name: state
+          in: query
+          description: Return jobs in this state, or ALL for every state.
+          schema:
+            type: string
+            enum: [ALL, WAITING, RUNNING, SUCCEEDED, DEAD]
+            default: ALL
+        - name: limit
+          in: query
+          description: Maximum number of jobs per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: |
+            Omit for the first page. To continue, pass the previous
+            page's `nextCursor` unchanged and keep the same state filter.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: A page of matching jobs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobPage'
+        '400':
+          description: Invalid state, page size or cursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       operationId: submitJob
       summary: Submit a job
@@ -324,6 +368,45 @@ components:
         id:
           type: string
           format: uuid
+    JobPage:
+      type: object
+      required: [jobs, nextCursor]
+      properties:
+        jobs:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/JobSummary'
+        nextCursor:
+          type: string
+          nullable: true
+          description: Opaque cursor for the next page, or null on the last page.
+    JobSummary:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, priority, attempts, max_attempts, created_at, due]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [WORD_COUNT, UPPERCASE, WAIT, FLAKY, FAIL]
+        state:
+          type: string
+          enum: [WAITING, RUNNING, SUCCEEDED, DEAD]
+        priority:
+          type: integer
+        attempts:
+          type: integer
+        max_attempts:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        due:
+          type: string
+          format: date-time
     Job:
       type: object
       description: A row of the jobs table, as stored

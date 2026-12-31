@@ -100,12 +100,34 @@ A runnable single-file Java client that submits with a stable idempotency key an
 | Request | What it does |
 | --- | --- |
 | POST /api/jobs | Submit a job with the Idempotency-Key header |
+| GET /api/jobs | [Page through job summaries](#list-jobs) with optional state filtering |
 | GET /api/jobs/{id} | Read input, result, errors and lease details |
 | GET /api/overview?state=DEAD | Get totals, active workers, schedules and up to 100 matching jobs. `state` can be `ALL` (the default), `WAITING`, `RUNNING`, `SUCCEEDED` or `DEAD`; anything else returns 400 |
 | POST /api/jobs/{id}/retry | Requeue a dead job |
 | POST /api/schedules | Send a six-field UTC cron expression and a task, e.g. `{"cron":"0 */5 * * * *","task":{"kind":"WORD_COUNT","input":"hello","maxAttempts":2}}` |
 | GET /api/schedules/preview?cron=… | Preview the next five run times in UTC without creating a schedule. URL-encode the cron expression. Invalid expressions and expressions with no next run return 400 |
 | DELETE /api/schedules/{id} | Stop future runs |
+
+### List jobs
+
+To find older failures beyond the dashboard's 100 most recent matches, request a page:
+
+```sh
+curl 'http://localhost:8080/api/jobs?state=DEAD&limit=20'
+```
+
+The response contains a `jobs` array and a `nextCursor`. Pass that cursor unchanged as
+`cursor` with the same filter to continue. Stop when `nextCursor` is `null`. An empty
+page looks like `{"jobs":[],"nextCursor":null}`.
+
+- `state` accepts `ALL` (default), `WAITING`, `RUNNING`, `SUCCEEDED` or `DEAD`.
+- `limit` defaults to 50 and accepts integers from 1 through 100.
+- Omit `cursor` on the first request. Invalid or empty values for any of these parameters return HTTP 400.
+
+Jobs sort by creation time descending and then by ID descending. Each page starts
+after the previous page's last job, so newer submissions do not shift the page
+boundary. Jobs can change state between requests. Summaries omit task input,
+request keys, results and errors.
 
 ## Tests and measurements
 
