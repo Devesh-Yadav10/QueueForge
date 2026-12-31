@@ -1,0 +1,15 @@
+<testsuite name="QueueForge">
+  <testcase classname="dev.queueforge.QueueTest" name="concurrentRetriesReturnOneId" />
+  <testcase classname="dev.queueforge.QueueTest" name="concurrentWorkersNeverShareAClaim" />
+  <testcase classname="dev.queueforge.QueueTest" name="priorityOnlyAppliesToReadyJobs" />
+  <testcase classname="dev.queueforge.QueueTest" name="expiredWorkerCannotOverwriteReplacement" />
+  <testcase classname="dev.queueforge.QueueTest" name="prunesOldestHeartbeatsInBatchesWithoutChangingLeases" />
+  <testcase classname="dev.queueforge.QueueTest" name="cleanupSkipsHeartbeatLockedByAnotherTransaction" />
+  <testcase classname="dev.queueforge.QueueTest" name="retryBudgetEndsInDeadLetterQueue" />
+  <testcase classname="dev.queueforge.QueueTest" name="previewsOnlyFiveRunsWithoutWritingSchedulesOrJobs" />
+  <testcase classname="dev.queueforge.QueueTest" name="overviewRejectsUnknownStates" />
+  <testcase classname="dev.queueforge.QueueTest" name="overdueScheduleCreatesOneJob" />
+  <testcase classname="dev.queueforge.QueueTest" name="overlappingSchedulersCreateOneJob" />
+  <testcase classname="dev.queueforge.ScheduleTimesTest" name="previewsFiveStrictlyLaterUtcOccurrences" />
+  <testcase classname="dev.queueforge.ScheduleTimesTest" name="rejectsInvalidAndImpossibleExpressions" />
+</testsuite>

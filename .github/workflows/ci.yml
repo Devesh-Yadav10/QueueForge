@@ -21,6 +21,13 @@ jobs:
       - run: npm ci && npm run build
         working-directory: web
       - run: mvn -B -ntp verify
+      - name: Compare Surefire test inventory
+        uses: Devesh-Yadav10/SuiteSentry@e0072adf4eaa7c4e820a23175e8872a60f33c09d
+        with:
+          baseline: ci/baseline.xml
+          current: target/surefire-reports
+          manifest: ci/expected-reports.txt
+          report-only: 'true'
       - run: docker compose --profile monitoring config -q
       - run: docker compose build api && docker compose up -d --no-build
       - run: python3 scripts/smoke.py
