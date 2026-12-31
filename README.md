@@ -6,6 +6,14 @@ What happens if a worker crashes halfway through a job? QueueForge lets you try 
 
 The project uses Java 21, Spring Boot, PostgreSQL, Redis Streams and a React dashboard written in TypeScript.
 
+**[Try the live demo](https://queueforge-devesh.onrender.com/)** · [Roadmap](ROADMAP.md) · [First contribution](#contribute)
+
+Select **Run sample job** in the shared demo. Watch the attempt count reach two and the result appear. Use the local setup for private experiments.
+
+[![QueueForge dashboard showing a successful second attempt](docs/dashboard.png)](docs/dashboard.png)
+
+[Watch the retry GIF](docs/retry.gif) · Both previews use sample data in the deployed dashboard.
+
 ## Contribute
 
 **[Find an unassigned first issue](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22)** · [Contributor guide](CONTRIBUTING.md) · [All open issues](https://github.com/Devesh-Yadav10/QueueForge/issues?q=is%3Aissue%20is%3Aopen)
@@ -119,3 +127,17 @@ records and leaves job leases and ownership intact.
 Start optional monitoring with `docker compose --profile monitoring up -d`. Open [Grafana](http://localhost:3000), select Explore and choose QueueForge. Try `sum by (outcome) (queueforge_attempts_total)`. Prometheus discovers the API and workers separately. Counts reset when a process restarts.
 
 For a code walkthrough, start with [JobStore](src/main/java/dev/queueforge/JobStore.java), [Worker](src/main/java/dev/queueforge/Worker.java) and the [concurrency tests](src/test/java/dev/queueforge/QueueTest.java).
+
+
+## Contributors
+
+Thanks to the people who helped make QueueForge more reliable and easier to use.
+
+| Contributor | Merged work |
+| --- | --- |
+| [@subhamkar-codes](https://github.com/subhamkar-codes) | [Copy full job IDs](https://github.com/Devesh-Yadav10/QueueForge/pull/6) |
+| [@Siddardha-CH](https://github.com/Siddardha-CH) | [Filter validation](https://github.com/Devesh-Yadav10/QueueForge/pull/8) and [retry verification](https://github.com/Devesh-Yadav10/QueueForge/pull/9) |
+| [@shi1720](https://github.com/shi1720) | [Heartbeat cleanup](https://github.com/Devesh-Yadav10/QueueForge/pull/10) and [schedule previews](https://github.com/Devesh-Yadav10/QueueForge/pull/30) |
+| [@mosTavassoli](https://github.com/mosTavassoli) | [Concurrent scheduler test](https://github.com/Devesh-Yadav10/QueueForge/pull/31) |
+
+[See all contributors](https://github.com/Devesh-Yadav10/QueueForge/graphs/contributors)
