@@ -2,6 +2,7 @@ package dev.queueforge;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.*;
@@ -163,6 +164,20 @@ class QueueTest {
     db.update("UPDATE jobs SET due=now()");
     store.fail(store.claim("a").orElseThrow(), "timeout");
     assertEquals("DEAD", db.queryForObject("SELECT state FROM jobs", String.class));
+  }
+
+  @Test
+  void retryingDelayedWaitingJobReturnsConflictWithoutChangingIt() throws Exception {
+    var job = store.submit(new Task(Task.Kind.WORD_COUNT, "two words", 1, 3600, 2), "delayed");
+    var before = db.queryForMap("SELECT state, attempts, due FROM jobs WHERE id=?", job);
+    assertEquals("WAITING", before.get("state"));
+    assertEquals(0, before.get("attempts"));
+    assertTrue(db.queryForObject("SELECT due > now() FROM jobs WHERE id=?", Boolean.class, job));
+
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    http.perform(post("/api/jobs/{id}/retry", job)).andExpect(status().isConflict());
+
+    assertEquals(before, db.queryForMap("SELECT state, attempts, due FROM jobs WHERE id=?", job));
   }
 
   @Test
