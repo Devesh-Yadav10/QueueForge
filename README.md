@@ -95,6 +95,8 @@ curl http://localhost:8080/api/jobs \
 
 Use the returned ID with `GET /api/jobs/{id}`. Valid tasks are `WORD_COUNT`, `UPPERCASE`, `WAIT`, `FLAKY` and `FAIL`. Inputs are limited to 4,096 characters. Priority ranges from 0 to 9, delay from 0 to 86,400 seconds and attempts from 1 to 8.
 
+A runnable single-file Java client that submits with a stable idempotency key and polls for the result is in [examples/java-client](examples/java-client/README.md).
+
 | Request | What it does |
 | --- | --- |
 | POST /api/jobs | Submit a job with the Idempotency-Key header |
