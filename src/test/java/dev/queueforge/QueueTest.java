@@ -208,6 +208,10 @@ class QueueTest {
   void removingOneSchedulePreservesItsNeighbor() throws Exception {
     var removed = store.schedule("0 0 0 1 7 *", task);
     var kept = store.schedule("0 0 0 2 7 *", task);
+    assertNotEquals(removed, kept);
+    assertEquals(
+        Set.of(removed, kept),
+        Set.copyOf(db.queryForList("SELECT id FROM schedules", UUID.class)));
 
     MockMvcBuilders.standaloneSetup(api)
         .build()
