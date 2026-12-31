@@ -6,11 +6,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.jayway.jsonpath.JsonPath;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.*;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -179,6 +181,44 @@ class QueueTest {
     http.perform(post("/api/jobs/{id}/retry", job)).andExpect(status().isConflict());
 
     assertEquals(before, db.queryForMap("SELECT state, attempts, due FROM jobs WHERE id=?", job));
+  }
+
+  @Test
+  void idempotencyKeyBoundaryOnJobSubmission() throws Exception {
+    var http = MockMvcBuilders.standaloneSetup(api).build();
+    var payload =
+        """
+        {"kind":"WORD_COUNT","input":"two words","priority":1,"delaySeconds":0,"maxAttempts":2}
+        """;
+
+    String valid90Key = "a".repeat(90);
+    String invalid91Key = "a".repeat(91);
+    String spaceKey = "valid_key with_space";
+
+    var validResult =
+        http.perform(
+                post("/api/jobs")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Idempotency-Key", valid90Key)
+                    .content(payload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").isNotEmpty())
+            .andReturn();
+
+    UUID jobId =
+        UUID.fromString(JsonPath.read(validResult.getResponse().getContentAsString(), "$.id"));
+
+    for (String invalidKey : List.of(invalid91Key, spaceKey)) {
+      http.perform(
+              post("/api/jobs")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .header("Idempotency-Key", invalidKey)
+                  .content(payload))
+          .andExpect(status().isBadRequest());
+    }
+
+    assertEquals(1, db.queryForObject("SELECT count(*) FROM jobs", Integer.class));
+    assertEquals(jobId, db.queryForObject("SELECT id FROM jobs", UUID.class));
   }
 
   @Test
