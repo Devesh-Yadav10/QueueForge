@@ -287,17 +287,26 @@ function Console() {
                 <Icon className={state} /> {label}
               </span>
               <strong>
-                {data?.counts.find((c) => c.state === state)?.total ?? 0}
+                {data
+                  ? data.counts.find((c) => c.state === state)?.total ?? 0
+                  : "Loading..."}
               </strong>
             </button>
           ))}
         </div>
         <div className="workers">
-          <Cpu /> {data?.workers.length ?? 0} active{" "}
-          {data?.workers.length === 1 ? "worker" : "workers"}
-          {data?.workers.map((w) => (
-            <code key={w.name}>{w.name.slice(0, 8)}</code>
-          ))}
+          <Cpu />
+          {data ? (
+            <>
+              {data.workers.length} active{" "}
+              {data.workers.length === 1 ? "worker" : "workers"}
+              {data.workers.map((w) => (
+                <code key={w.name}>{w.name.slice(0, 8)}</code>
+              ))}
+            </>
+          ) : (
+            "Loading workers..."
+          )}
         </div>
         {offline && (
           <p role="alert">Connection lost. Retrying automatically.</p>
